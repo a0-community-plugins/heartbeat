@@ -1,0 +1,445 @@
+<html>
+<head>
+  <title>Heartbeat</title>
+  <script type="module">
+    import { store } from "/plugins/heartbeat/webui/heartbeat-store.js";
+  </script>
+</head>
+<body>
+  <div x-data x-init="$store.heartbeatDashboard.init()" x-destroy="$store.heartbeatDashboard.cleanup()" class="hb-page">
+    <div class="hb-shell" x-data="{ dash: $store.heartbeatDashboard }">
+      <section class="hb-hero">
+        <div class="hb-hero-copy">
+          <div class="hb-eyebrow">Autonomous Check-Ins</div>
+          <h1>Heartbeat</h1>
+          <p class="hb-subtitle">
+            Quietly checks for work that needs attention, keeps recent run history, and raises a signal only when something deserves eyes.
+          </p>
+        </div>
+        <div class="hb-actions">
+          <button class="btn btn-ok" @click="dash.wake(false)" :disabled="dash.waking || dash.loading">
+            Wake Now
+          </button>
+          <button class="btn" @click="dash.wake(true)" :disabled="dash.waking || dash.loading">
+            Force Wake
+          </button>
+          <button class="btn" @click="dash.openSettings()">
+            Open Settings
+          </button>
+        </div>
+      </section>
+
+      <section class="hb-grid">
+        <article class="hb-card hb-status-card">
+          <div class="hb-card-head">
+            <span class="hb-card-title">Status</span>
+            <span class="hb-pill" :class="`hb-pill-${(dash.state.last_status || 'idle').replace(/_/g, '-')}`" x-text="dash.statusLabel"></span>
+          </div>
+          <div class="hb-status-grid">
+            <div class="hb-stat">
+              <span class="hb-stat-label">Enabled</span>
+              <span class="hb-stat-value" x-text="dash.config.enabled ? 'On' : 'Off'"></span>
+            </div>
+            <div class="hb-stat">
+              <span class="hb-stat-label">Interval</span>
+              <span class="hb-stat-value" x-text="dash.config.every || 'Disabled'"></span>
+            </div>
+            <div class="hb-stat">
+              <span class="hb-stat-label">Execution</span>
+              <span class="hb-stat-value" x-text="dash.config.isolated_session ? 'Isolated' : 'In chat'"></span>
+            </div>
+            <div class="hb-stat">
+              <span class="hb-stat-label">Target</span>
+              <span class="hb-stat-value" x-text="dash.config.target || 'none'"></span>
+            </div>
+            <div class="hb-stat">
+              <span class="hb-stat-label">Active Hours</span>
+              <span class="hb-stat-value" x-text="dash.activeHoursLabel"></span>
+            </div>
+            <div class="hb-stat">
+              <span class="hb-stat-label">Next Due</span>
+              <span class="hb-stat-value" x-text="dash.state.next_due_at || 'Not scheduled'"></span>
+            </div>
+          </div>
+          <template x-if="dash.state.last_summary">
+            <div class="hb-highlight">
+              <div class="hb-highlight-label">Latest Summary</div>
+              <div class="hb-highlight-text" x-text="dash.state.last_summary"></div>
+            </div>
+          </template>
+        </article>
+
+        <article class="hb-card">
+          <div class="hb-card-head">
+            <span class="hb-card-title">Recent Runs</span>
+            <button class="text-button" @click="dash.refresh()" :disabled="dash.loading">Refresh</button>
+          </div>
+          <div class="hb-history" x-show="(dash.state.history || []).length > 0">
+            <template x-for="(item, idx) in (dash.state.history || [])" :key="idx">
+              <div class="hb-history-item">
+                <div class="hb-history-top">
+                  <span class="hb-history-status" x-text="item.status"></span>
+                  <span class="hb-history-time" x-text="item.timestamp"></span>
+                </div>
+                <div class="hb-history-summary" x-text="item.summary || item.reason || 'No summary'"></div>
+                <div class="hb-history-target" x-text="item.target || 'none'"></div>
+              </div>
+            </template>
+          </div>
+          <div class="hb-empty" x-show="(dash.state.history || []).length === 0">
+            No heartbeat runs recorded yet.
+          </div>
+        </article>
+
+        <article class="hb-card">
+          <div class="hb-card-head">
+            <span class="hb-card-title">Live Contexts</span>
+          </div>
+          <div class="hb-contexts" x-show="(dash.contexts || []).length > 0">
+            <template x-for="ctx in (dash.contexts || [])" :key="ctx.id">
+              <div class="hb-context-row">
+                <div>
+                  <div class="hb-context-name" x-text="ctx.name || ctx.id"></div>
+                  <div class="hb-context-meta" x-text="ctx.last_message"></div>
+                </div>
+                <div class="hb-context-badge" x-text="ctx.running ? 'Running' : 'Idle'"></div>
+              </div>
+            </template>
+          </div>
+          <div class="hb-empty" x-show="(dash.contexts || []).length === 0">
+            No live chat contexts available.
+          </div>
+        </article>
+      </section>
+    </div>
+  </div>
+
+  <style>
+    .hb-page {
+      /* Theme-aware tokens — pull from Agent Zero's CSS vars so light/dark
+         switch happens automatically with the host's .light-mode class. */
+      --hb-bg: var(--color-chat-background);
+      --hb-panel: var(--color-panel);
+      --hb-panel-soft: color-mix(in srgb, var(--color-panel) 65%, var(--color-background));
+      --hb-surface: var(--color-message-bg);
+      --hb-border: var(--color-border);
+      --hb-border-soft: color-mix(in srgb, var(--color-border) 55%, transparent);
+      --hb-ink: var(--color-text);
+      --hb-muted: var(--color-text-muted);
+      --hb-soft: color-mix(in srgb, var(--color-text-muted) 70%, transparent);
+      --hb-accent: var(--color-highlight);
+      --hb-accent-soft: color-mix(in srgb, var(--color-highlight) 18%, transparent);
+      --hb-accent-deep: color-mix(in srgb, var(--color-highlight) 75%, var(--color-text));
+      --hb-shadow: 0 10px 28px color-mix(in srgb, var(--color-text) 12%, transparent);
+      min-height: 100%;
+      background:
+        radial-gradient(circle at top right, color-mix(in srgb, var(--color-highlight) 14%, transparent), transparent 36%),
+        radial-gradient(circle at left center, color-mix(in srgb, var(--color-primary) 10%, transparent), transparent 32%),
+        var(--hb-bg);
+      color: var(--hb-ink);
+      padding: 1.25rem;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .hb-page,
+    .hb-page *,
+    .hb-page *::before,
+    .hb-page *::after {
+      box-sizing: border-box;
+    }
+
+    .hb-shell {
+      display: grid;
+      gap: 1.25rem;
+    }
+
+    .hb-hero,
+    .hb-card {
+      position: relative;
+      overflow: hidden;
+      border: 1px solid var(--hb-border);
+      border-radius: 18px;
+      background: var(--hb-panel);
+      box-shadow: var(--hb-shadow);
+    }
+
+    .hb-hero {
+      display: flex;
+      justify-content: space-between;
+      gap: 1.25rem;
+      padding: 1.35rem;
+      align-items: end;
+      background:
+        linear-gradient(135deg,
+          color-mix(in srgb, var(--color-highlight) 12%, var(--hb-panel)) 0%,
+          var(--hb-panel) 55%,
+          color-mix(in srgb, var(--color-primary) 10%, var(--hb-panel)) 100%);
+    }
+
+    .hb-eyebrow {
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--hb-accent);
+      margin-bottom: 0.5rem;
+    }
+
+    .hb-hero h1 {
+      margin: 0;
+      font-size: clamp(2rem, 4vw, 3rem);
+      line-height: 0.94;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--hb-ink);
+    }
+
+    .hb-subtitle {
+      margin: 0.8rem 0 0;
+      max-width: 42rem;
+      color: var(--hb-muted);
+      font-size: 0.96rem;
+      line-height: 1.62;
+    }
+
+    .hb-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      justify-content: flex-end;
+      align-items: center;
+      align-self: stretch;
+      padding: 0.9rem;
+      border-radius: 14px;
+      border: 1px solid var(--hb-border-soft);
+      background: var(--hb-panel-soft);
+    }
+
+    .hb-actions .btn {
+      min-height: 44px;
+    }
+
+    .hb-grid {
+      display: grid;
+      grid-template-columns: 1.35fr 1fr 1fr;
+      gap: 1.25rem;
+    }
+
+    .hb-card {
+      padding: 1.15rem;
+      display: grid;
+      gap: 0.95rem;
+    }
+
+    .hb-card-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 1rem;
+    }
+
+    .hb-card-title {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.14em;
+      color: var(--hb-accent);
+      font-weight: 800;
+    }
+
+    .hb-card .text-button {
+      background: transparent;
+      border: 1px solid var(--hb-border-soft);
+      border-radius: 8px;
+      color: var(--hb-accent);
+      padding: 0.3rem 0.7rem;
+      font-size: 0.78rem;
+      font-weight: 600;
+      cursor: pointer;
+      font-family: inherit;
+      transition: background 0.15s ease, border-color 0.15s ease;
+    }
+
+    .hb-card .text-button:hover:not(:disabled) {
+      background: var(--hb-accent-soft);
+      border-color: color-mix(in srgb, var(--color-highlight) 40%, transparent);
+    }
+
+    .hb-card .text-button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .hb-pill {
+      border-radius: 999px;
+      padding: 0.35rem 0.72rem;
+      font-size: 0.78rem;
+      text-transform: capitalize;
+      background: var(--hb-accent-soft);
+      color: var(--hb-accent-deep);
+      font-weight: 700;
+      border: 1px solid color-mix(in srgb, var(--color-highlight) 30%, transparent);
+    }
+
+    .hb-pill-error,
+    .hb-pill-fail {
+      background: color-mix(in srgb, var(--color-error-text) 18%, transparent);
+      color: var(--color-error-text);
+      border-color: color-mix(in srgb, var(--color-error-text) 35%, transparent);
+    }
+
+    .hb-pill-warn,
+    .hb-pill-warning {
+      background: color-mix(in srgb, var(--color-warning-text) 18%, transparent);
+      color: var(--color-warning-text);
+      border-color: color-mix(in srgb, var(--color-warning-text) 35%, transparent);
+    }
+
+    .hb-pill-idle {
+      background: color-mix(in srgb, var(--color-text-muted) 12%, transparent);
+      color: var(--hb-muted);
+      border-color: var(--hb-border-soft);
+    }
+
+    .hb-status-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.9rem;
+    }
+
+    .hb-stat {
+      padding: 0.95rem;
+      border-radius: 14px;
+      background: var(--hb-surface);
+      border: 1px solid var(--hb-border-soft);
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    .hb-stat-label {
+      font-size: 0.72rem;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--hb-muted);
+      font-weight: 800;
+    }
+
+    .hb-stat-value {
+      font-size: 0.94rem;
+      line-height: 1.35;
+      overflow-wrap: anywhere;
+      color: var(--hb-ink);
+    }
+
+    .hb-highlight {
+      border-radius: 14px;
+      background: color-mix(in srgb, var(--color-highlight) 10%, var(--hb-surface));
+      padding: 1rem;
+      border: 1px solid color-mix(in srgb, var(--color-highlight) 28%, transparent);
+    }
+
+    .hb-highlight-label {
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--hb-accent);
+      font-weight: 800;
+      margin-bottom: 0.45rem;
+    }
+
+    .hb-highlight-text {
+      font-size: 0.96rem;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+      color: var(--hb-ink);
+    }
+
+    .hb-history,
+    .hb-contexts {
+      display: grid;
+      gap: 0.8rem;
+    }
+
+    .hb-history-item,
+    .hb-context-row {
+      border-radius: 14px;
+      padding: 0.95rem;
+      background: var(--hb-surface);
+      border: 1px solid var(--hb-border-soft);
+    }
+
+    .hb-history-top,
+    .hb-context-row {
+      display: flex;
+      justify-content: space-between;
+      gap: 0.75rem;
+      align-items: start;
+    }
+
+    .hb-history-status,
+    .hb-context-badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      text-transform: capitalize;
+      color: var(--hb-accent);
+    }
+
+    .hb-history-time,
+    .hb-context-meta,
+    .hb-history-target {
+      font-size: 0.78rem;
+      color: var(--hb-muted);
+      line-height: 1.4;
+      overflow-wrap: anywhere;
+    }
+
+    .hb-history-summary,
+    .hb-context-name {
+      font-size: 0.94rem;
+      line-height: 1.45;
+      margin: 0.35rem 0 0.2rem;
+      overflow-wrap: anywhere;
+      color: var(--hb-ink);
+    }
+
+    .hb-empty {
+      padding: 1rem;
+      border-radius: 14px;
+      border: 1px dashed var(--hb-border);
+      color: var(--hb-muted);
+      text-align: center;
+      background: var(--hb-panel-soft);
+    }
+
+    @media (max-width: 1080px) {
+      .hb-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 720px) {
+      .hb-page {
+        padding: 1rem;
+      }
+
+      .hb-hero {
+        align-items: start;
+        flex-direction: column;
+      }
+
+      .hb-actions {
+        width: 100%;
+        justify-content: stretch;
+      }
+
+      .hb-actions .btn {
+        flex: 1 1 100%;
+      }
+
+      .hb-status-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</body>
+</html>

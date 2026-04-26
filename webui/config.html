@@ -1,0 +1,698 @@
+<html>
+<head>
+  <title>Heartbeat Settings</title>
+</head>
+<body>
+  <div x-data="{
+      contexts: [],
+      selectedMode: 'none',
+      selectedContextId: '',
+      async init() {
+        if (!config.active_hours) {
+          config.active_hours = { enabled: false, start: '09:00', end: '22:00', timezone: '' };
+        }
+
+        const target = config?.target || 'none';
+        if (target.startsWith('context:')) {
+          this.selectedMode = 'context';
+          this.selectedContextId = target.split(':', 2)[1] || '';
+        } else {
+          this.selectedMode = target || 'none';
+        }
+
+        try {
+          const { callJsonApi } = await import('/js/api.js');
+          const res = await callJsonApi('/plugins/heartbeat/status', {});
+          this.contexts = res.contexts || [];
+        } catch (_e) {
+          this.contexts = [];
+        }
+      },
+      syncTarget() {
+        if (this.selectedMode === 'context') {
+          config.target = this.selectedContextId ? `context:${this.selectedContextId}` : 'none';
+          return;
+        }
+        config.target = this.selectedMode;
+      },
+      targetLabel() {
+        if (this.selectedMode === 'context') {
+          return this.selectedContextId ? 'Specific chat' : 'Select a chat';
+        }
+        if (this.selectedMode === 'last') {
+          return 'Last active chat';
+        }
+        return 'Notifications only';
+      },
+      activeHoursLabel() {
+        if (!config.active_hours?.enabled) {
+          return 'Runs at any time';
+        }
+        const start = config.active_hours.start || '09:00';
+        const end = config.active_hours.end || '22:00';
+        const zone = config.active_hours.timezone ? `, ${config.active_hours.timezone}` : '';
+        return `${start} to ${end}${zone}`;
+      },
+      executionLabel() {
+        return config.isolated_session ? 'Isolated session' : 'Live chat context';
+      }
+    }" x-init="init()">
+    <template x-if="config">
+      <div class="hb-config">
+        <section class="hb-hero">
+          <div class="hb-hero-copy">
+            <div class="hb-eyebrow">Heartbeat Control Room</div>
+            <div class="hb-hero-title">Autonomous check-ins, finally styled like they matter.</div>
+            <div class="hb-hero-description">
+              Shape when heartbeat runs, how quietly it evaluates the workspace, and where alerts surface when something actually needs human eyes.
+            </div>
+            <div class="hb-hero-tags">
+              <span class="hb-tag">Isolated by default</span>
+              <span class="hb-tag">History always preserved</span>
+              <span class="hb-tag">Manual wake still available</span>
+            </div>
+          </div>
+
+          <div class="hb-hero-glance">
+            <article class="hb-glance-card">
+              <div class="hb-glance-label">Cadence</div>
+              <div class="hb-glance-value" x-text="config.every || 'Disabled'"></div>
+            </article>
+            <article class="hb-glance-card">
+              <div class="hb-glance-label">Delivery</div>
+              <div class="hb-glance-value" x-text="targetLabel()"></div>
+            </article>
+            <article class="hb-glance-card">
+              <div class="hb-glance-label">Execution</div>
+              <div class="hb-glance-value" x-text="executionLabel()"></div>
+            </article>
+            <article class="hb-glance-card">
+              <div class="hb-glance-label">Window</div>
+              <div class="hb-glance-value" x-text="activeHoursLabel()"></div>
+            </article>
+          </div>
+        </section>
+
+        <div class="hb-panel-grid">
+          <section class="hb-panel">
+            <div class="hb-panel-head">
+              <div class="hb-panel-kicker">Cadence</div>
+              <div class="hb-panel-title">When heartbeat wakes up</div>
+              <div class="hb-panel-description">
+                Turn scheduling on or off and define the interval for automatic background checks.
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Enabled</div>
+                <div class="field-description">Allow scheduled heartbeat runs to happen automatically.</div>
+              </div>
+              <div class="field-control">
+                <label class="toggle">
+                  <input type="checkbox" x-model="config.enabled" />
+                  <span class="toggler"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Every</div>
+                <div class="field-description">Use values like <code>30m</code>, <code>1h</code>, or <code>2h30m</code>. Set <code>0m</code> to disable scheduling.</div>
+              </div>
+              <div class="field-control">
+                <input type="text" x-model="config.every" placeholder="30m" />
+              </div>
+            </div>
+          </section>
+
+          <section class="hb-panel">
+            <div class="hb-panel-head">
+              <div class="hb-panel-kicker">Delivery</div>
+              <div class="hb-panel-title">Where alerts should land</div>
+              <div class="hb-panel-description">
+                Notifications and run history always update. This decides whether alert text also gets routed into chat.
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Target</div>
+                <div class="field-description">Choose the additional destination for alert content.</div>
+              </div>
+              <div class="field-control">
+                <select x-model="selectedMode" @change="syncTarget()">
+                  <option value="none">Notifications only</option>
+                  <option value="last">Last active chat</option>
+                  <option value="context">Specific chat</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="field" x-show="selectedMode === 'context'">
+              <div class="field-label">
+                <div class="field-title">Specific Chat</div>
+                <div class="field-description">Pick one live chat context as the alert destination.</div>
+              </div>
+              <div class="field-control">
+                <select x-model="selectedContextId" @change="syncTarget()">
+                  <option value="">Select a chat</option>
+                  <template x-for="ctx in contexts" :key="ctx.id">
+                    <option :value="ctx.id" x-text="ctx.name || ctx.id"></option>
+                  </template>
+                </select>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <section class="hb-panel hb-panel-wide">
+          <div class="hb-panel-head">
+            <div class="hb-panel-kicker">Instructions</div>
+            <div class="hb-panel-title">What heartbeat is actually judging</div>
+            <div class="hb-panel-description">
+              This baseline prompt always runs. If the workspace or active project contains <code>HEARTBEAT.md</code>, its content is appended automatically.
+            </div>
+          </div>
+
+          <div class="hb-callout">
+            Keep the prompt crisp: <strong>reply with <code>HEARTBEAT_OK</code> when nothing needs attention</strong>, and use normal prose only when something deserves an alert.
+          </div>
+
+          <div class="field field-full">
+            <div class="field-label">
+              <div class="field-title">Prompt</div>
+              <div class="field-description">Describe how the model should inspect the workspace and decide whether to stay quiet or escalate.</div>
+            </div>
+            <div class="field-control">
+              <textarea x-model="config.prompt" rows="8"></textarea>
+            </div>
+          </div>
+
+          <div class="field">
+            <div class="field-label">
+              <div class="field-title">Ack Max Chars</div>
+              <div class="field-description">If extra text around <code>HEARTBEAT_OK</code> exceeds this threshold, the reply counts as a real alert.</div>
+            </div>
+            <div class="field-control">
+              <input type="number" x-model.number="config.ack_max_chars" min="0" step="1" />
+            </div>
+          </div>
+        </section>
+
+        <div class="hb-panel-grid">
+          <section class="hb-panel">
+            <div class="hb-panel-head">
+              <div class="hb-panel-kicker">Execution</div>
+              <div class="hb-panel-title">How each run behaves</div>
+              <div class="hb-panel-description">
+                Decide whether heartbeat runs in isolation and how much context it should drag along with it.
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Isolated Session</div>
+                <div class="field-description">Run heartbeat inside a fresh background context instead of attaching to an existing conversation.</div>
+              </div>
+              <div class="field-control">
+                <label class="toggle">
+                  <input type="checkbox" x-model="config.isolated_session" />
+                  <span class="toggler"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Light Context</div>
+                <div class="field-description">Bias the run toward heartbeat instructions instead of broader chat history and prompt baggage.</div>
+              </div>
+              <div class="field-control">
+                <label class="toggle">
+                  <input type="checkbox" x-model="config.light_context" />
+                  <span class="toggler"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Include Reasoning</div>
+                <div class="field-description">Leave this off unless you explicitly want reasoning output for a custom workflow.</div>
+              </div>
+              <div class="field-control">
+                <label class="toggle">
+                  <input type="checkbox" x-model="config.include_reasoning" />
+                  <span class="toggler"></span>
+                </label>
+              </div>
+            </div>
+          </section>
+
+          <section class="hb-panel">
+            <div class="hb-panel-head">
+              <div class="hb-panel-kicker">Active Hours</div>
+              <div class="hb-panel-title">When scheduled runs are allowed</div>
+              <div class="hb-panel-description">
+                Restrict automatic wake-ups to a daily window. Manual wake and force wake still bypass this gate.
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Enabled</div>
+                <div class="field-description">Only allow scheduled runs during a local time window.</div>
+              </div>
+              <div class="field-control">
+                <label class="toggle">
+                  <input type="checkbox" x-model="config.active_hours.enabled" />
+                  <span class="toggler"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="hb-inline-grid">
+              <div class="field">
+                <div class="field-label">
+                  <div class="field-title">Start</div>
+                  <div class="field-description">Local window start time.</div>
+                </div>
+                <div class="field-control">
+                  <input type="time" x-model="config.active_hours.start" />
+                </div>
+              </div>
+
+              <div class="field">
+                <div class="field-label">
+                  <div class="field-title">End</div>
+                  <div class="field-description">Local window end time.</div>
+                </div>
+                <div class="field-control">
+                  <input type="time" x-model="config.active_hours.end" />
+                </div>
+              </div>
+            </div>
+
+            <div class="field">
+              <div class="field-label">
+                <div class="field-title">Timezone</div>
+                <div class="field-description">Leave blank to use Agent Zero's current timezone automatically.</div>
+              </div>
+              <div class="field-control">
+                <input type="text" x-model="config.active_hours.timezone" placeholder="America/Indiana/Indianapolis" />
+              </div>
+            </div>
+          </section>
+        </div>
+      </div>
+    </template>
+  </div>
+
+  <style>
+    .hb-config {
+      /* Inherit Agent Zero's theme tokens — auto-adapts to .light-mode toggle. */
+      --hb-panel: var(--color-panel);
+      --hb-panel-soft: color-mix(in srgb, var(--color-panel) 65%, var(--color-background));
+      --hb-surface: var(--color-message-bg);
+      --hb-surface-strong: color-mix(in srgb, var(--color-message-bg) 92%, var(--color-highlight));
+      --hb-border: var(--color-border);
+      --hb-border-soft: color-mix(in srgb, var(--color-border) 55%, transparent);
+      --hb-ink: var(--color-text);
+      --hb-muted: var(--color-text-muted);
+      --hb-accent: var(--color-highlight);
+      --hb-accent-soft: color-mix(in srgb, var(--color-highlight) 18%, transparent);
+      --hb-accent-deep: color-mix(in srgb, var(--color-highlight) 75%, var(--color-text));
+      --hb-shadow: 0 10px 28px color-mix(in srgb, var(--color-text) 12%, transparent);
+      display: grid;
+      gap: 1rem;
+      color: var(--hb-ink);
+      padding-bottom: 0.25rem;
+      width: 100%;
+      max-width: 100%;
+    }
+
+    .hb-config,
+    .hb-config *,
+    .hb-config *::before,
+    .hb-config *::after {
+      box-sizing: border-box;
+    }
+
+    .hb-hero,
+    .hb-panel {
+      position: relative;
+      overflow: hidden;
+      border-radius: 18px;
+      border: 1px solid var(--hb-border);
+      background: var(--hb-panel);
+      box-shadow: var(--hb-shadow);
+    }
+
+    .hb-hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr);
+      gap: 1.1rem;
+      padding: 1.3rem;
+      container: hb-hero / inline-size;
+      background:
+        linear-gradient(135deg,
+          color-mix(in srgb, var(--color-highlight) 12%, var(--hb-panel)) 0%,
+          var(--hb-panel) 55%,
+          color-mix(in srgb, var(--color-primary) 10%, var(--hb-panel)) 100%);
+    }
+
+    .hb-hero-copy,
+    .hb-hero-glance,
+    .hb-panel-grid,
+    .hb-panel,
+    .hb-panel-head,
+    .hb-inline-grid,
+    .hb-config .field,
+    .hb-config .field-label,
+    .hb-config .field-control {
+      min-width: 0;
+    }
+
+    .hb-eyebrow {
+      font-size: 0.74rem;
+      font-weight: 800;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: var(--hb-accent);
+      margin-bottom: 0.5rem;
+    }
+
+    .hb-hero-title {
+      max-width: 40rem;
+      font-size: clamp(1.55rem, 2vw + 1rem, 2.4rem);
+      line-height: 1.02;
+      font-weight: 800;
+      letter-spacing: -0.03em;
+      color: var(--hb-ink);
+    }
+
+    .hb-hero-description {
+      margin-top: 0.8rem;
+      max-width: 45rem;
+      color: var(--hb-muted);
+      font-size: 0.96rem;
+      line-height: 1.62;
+    }
+
+    .hb-hero-tags {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 0.55rem;
+      margin-top: 1rem;
+    }
+
+    .hb-tag {
+      display: inline-flex;
+      align-items: center;
+      min-height: 2rem;
+      padding: 0.35rem 0.72rem;
+      border-radius: 999px;
+      border: 1px solid color-mix(in srgb, var(--color-highlight) 30%, transparent);
+      background: var(--hb-accent-soft);
+      color: var(--hb-accent-deep);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.01em;
+    }
+
+    .hb-hero-glance {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 0.75rem;
+      align-content: start;
+    }
+
+    .hb-glance-card {
+      display: grid;
+      align-content: start;
+      gap: 0.25rem;
+      min-height: 6.4rem;
+      padding: 0.9rem 0.95rem;
+      border-radius: 14px;
+      border: 1px solid var(--hb-border-soft);
+      background: var(--hb-surface);
+    }
+
+    .hb-glance-label {
+      font-size: 0.7rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--hb-muted);
+      margin-bottom: 0.42rem;
+    }
+
+    .hb-glance-value {
+      color: var(--hb-ink);
+      font-size: 0.98rem;
+      line-height: 1.28;
+      font-weight: 750;
+      overflow-wrap: anywhere;
+    }
+
+    .hb-panel-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1rem;
+    }
+
+    .hb-panel {
+      display: grid;
+      gap: 0.95rem;
+      padding: 1.15rem;
+      container: hb-panel / inline-size;
+    }
+
+    .hb-panel-wide {
+      gap: 1rem;
+    }
+
+    .hb-panel-head {
+      display: grid;
+      gap: 0.28rem;
+      padding-bottom: 0.1rem;
+    }
+
+    .hb-panel-kicker {
+      font-size: 0.72rem;
+      font-weight: 800;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--hb-accent);
+    }
+
+    .hb-panel-title {
+      color: var(--hb-ink);
+      font-size: 1.08rem;
+      line-height: 1.18;
+      font-weight: 780;
+      letter-spacing: -0.02em;
+    }
+
+    .hb-panel-description {
+      color: var(--hb-muted);
+      font-size: 0.92rem;
+      line-height: 1.56;
+      max-width: 52rem;
+      overflow-wrap: anywhere;
+    }
+
+    .hb-callout {
+      padding: 0.9rem 1rem;
+      border-radius: 14px;
+      border: 1px solid color-mix(in srgb, var(--color-highlight) 28%, transparent);
+      background: color-mix(in srgb, var(--color-highlight) 10%, var(--hb-surface));
+      color: var(--hb-ink);
+      line-height: 1.55;
+      font-size: 0.92rem;
+    }
+
+    .hb-inline-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 0.85rem;
+    }
+
+    .hb-config .field {
+      display: grid;
+      grid-template-columns: minmax(0, 1.18fr) minmax(220px, 0.92fr);
+      gap: 1rem;
+      align-items: start;
+      margin: 0;
+      padding: 1rem;
+      border-radius: 14px;
+      border: 1px solid var(--hb-border-soft);
+      background: var(--hb-surface);
+    }
+
+    .hb-config .field.field-full {
+      grid-template-columns: 1fr;
+      align-items: stretch;
+      background: var(--hb-surface-strong);
+    }
+
+    .hb-config .field-label {
+      min-width: 0;
+      padding-right: 0;
+    }
+
+    .hb-config .field-title {
+      margin-bottom: 0.3rem;
+      font-size: 0.98rem;
+      line-height: 1.25;
+      font-weight: 760;
+      color: var(--hb-ink);
+    }
+
+    .hb-config .field-description {
+      margin: 0;
+      color: var(--hb-muted);
+      font-size: 0.88rem;
+      line-height: 1.55;
+      opacity: 1;
+    }
+
+    .hb-config .field-description code,
+    .hb-panel-description code,
+    .hb-callout code {
+      display: inline-flex;
+      align-items: center;
+      min-height: 1.45rem;
+      padding: 0.02rem 0.38rem;
+      border-radius: 8px;
+      border: 1px solid var(--hb-border-soft);
+      background: var(--color-input);
+      color: var(--hb-accent-deep);
+      font-family: var(--font-family-code, "Roboto Mono", monospace);
+      font-size: 0.84em;
+      font-weight: 700;
+    }
+
+    .hb-config .field-control {
+      display: flex;
+      align-items: center;
+      width: 100%;
+      min-width: 0;
+    }
+
+    .hb-config .field-control > * {
+      min-width: 0;
+    }
+
+    .hb-config .field-control input[type="text"],
+    .hb-config .field-control input[type="number"],
+    .hb-config .field-control input[type="time"],
+    .hb-config .field-control select,
+    .hb-config .field-control textarea {
+      width: 100%;
+      border-radius: 10px;
+      border: 1px solid var(--hb-border);
+      background: var(--color-input);
+      color: var(--hb-ink);
+      transition: border-color 0.2s ease, box-shadow 0.2s ease;
+    }
+
+    .hb-config .field-control input[type="text"],
+    .hb-config .field-control input[type="number"],
+    .hb-config .field-control input[type="time"],
+    .hb-config .field-control select {
+      min-height: 46px;
+      padding: 0.75rem 0.85rem;
+    }
+
+    .hb-config .field-control textarea {
+      min-height: 210px;
+      padding: 1rem;
+      resize: vertical;
+      line-height: 1.6;
+      font-family: var(--font-family-code, "Roboto Mono", "SFMono-Regular", Consolas, monospace);
+      background: var(--color-input);
+    }
+
+    .hb-config .field-control input::placeholder,
+    .hb-config .field-control textarea::placeholder {
+      color: color-mix(in srgb, var(--color-text-muted) 60%, transparent);
+    }
+
+    .hb-config .field-control input:focus,
+    .hb-config .field-control textarea:focus,
+    .hb-config .field-control select:focus {
+      outline: none;
+      background: var(--color-input-focus);
+      border-color: var(--color-highlight);
+      box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-highlight) 24%, transparent);
+    }
+
+    .hb-config .toggle {
+      justify-self: end;
+    }
+
+    .hb-config .toggler {
+      background: color-mix(in srgb, var(--color-text) 22%, transparent);
+    }
+
+    .hb-config .toggler:before {
+      background: var(--color-message-bg);
+      box-shadow: 0 2px 6px color-mix(in srgb, var(--color-text) 22%, transparent);
+    }
+
+    .hb-config .toggle input:checked + .toggler {
+      background: var(--color-highlight);
+    }
+
+    @container hb-hero (max-width: 880px) {
+      .hb-hero-glance {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @container hb-hero (max-width: 520px) {
+      .hb-hero-glance {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @container hb-panel (max-width: 640px) {
+      .hb-inline-grid,
+      .hb-config .field {
+        grid-template-columns: 1fr;
+      }
+
+      .hb-config .toggle {
+        justify-self: start;
+      }
+    }
+
+    @media (max-width: 1080px) {
+      .hb-panel-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    @media (max-width: 780px) {
+      .hb-hero-glance {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+    }
+
+    @media (max-width: 560px) {
+      .hb-hero-glance,
+      .hb-inline-grid,
+      .hb-config .field {
+        grid-template-columns: 1fr;
+      }
+
+      .hb-config .toggle {
+        justify-self: start;
+      }
+    }
+  </style>
+</body>
+</html>

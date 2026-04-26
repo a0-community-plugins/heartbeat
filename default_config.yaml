@@ -1,0 +1,17 @@
+enabled: true
+every: "30m"
+prompt: >
+  Read HEARTBEAT.md if it exists in the active workspace or project and follow it
+  strictly. If nothing needs attention, reply HEARTBEAT_OK. If something needs
+  attention, explain it clearly without including HEARTBEAT_OK.
+ack_max_chars: 300
+light_context: false
+isolated_session: true
+include_reasoning: false
+target: "none"
+to: ""
+active_hours:
+  enabled: false
+  start: "09:00"
+  end: "22:00"
+  timezone: ""
